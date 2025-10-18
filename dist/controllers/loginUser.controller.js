@@ -11,39 +11,65 @@ const tokenService_1 = require("../services/tokenService");
 const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
+        console.log('═══════════════════════════════════════════════════════');
+        console.log('🔐 INICIO DE LOGIN');
+        console.log('Email recibido:', email);
+        console.log('Password recibido:', password ? '***' + password.substring(password.length - 3) : 'undefined');
+        console.log('═══════════════════════════════════════════════════════');
         if (!email || !password) {
+            console.log('❌ Error: Email o password faltante');
             return res.status(400).json({
                 msg: 'Email y password son requeridos'
             });
         }
+        const emailNormalized = email.toLowerCase().trim();
+        console.log('📧 Email normalizado:', emailNormalized);
         // CONSULTAR SOLO LO NECESARIO
         const usuario = await user_1.Usuario.findOne({
-            where: { email: email.toLowerCase().trim() },
-            attributes: ['id_usuario', 'email', 'password', 'estado', 'perfil_id'], // Solo campos necesarios
+            where: { email: emailNormalized },
+            attributes: ['id_usuario', 'email', 'password', 'estado', 'perfil_id', 'nombre', 'apellido'], // Agregamos nombre y apellido
             include: [{
                     model: role_1.Perfil,
                     as: 'perfil',
                     attributes: ['id_perfil', 'nombre'] // Solo nombre del perfil
                 }]
         });
+        console.log('👤 Usuario encontrado:', usuario ? 'SI' : 'NO');
+        if (usuario) {
+            console.log('   - ID:', usuario.id_usuario);
+            console.log('   - Email DB:', usuario.email);
+            console.log('   - Estado:', usuario.estado);
+            console.log('   - Perfil ID:', usuario.perfil_id);
+            console.log('   - Perfil:', usuario.perfil?.nombre);
+            console.log('   - Password hash (primeros 20 chars):', usuario.password?.substring(0, 20) + '...');
+        }
         if (!usuario) {
+            console.log('❌ Usuario no encontrado en BD');
             return res.status(401).json({
                 msg: 'Credenciales inválidas'
             });
         }
         // Verificar estado
         if (usuario.estado === 0) {
+            console.log('❌ Usuario inactivo');
             return res.status(403).json({
                 msg: 'Usuario inactivo. Contacte al administrador'
             });
         }
+        console.log('✅ Usuario activo, verificando password...');
         // Validar password
+        console.log('🔑 Comparando passwords:');
+        console.log('   - Password ingresado:', password);
+        console.log('   - Password hash en BD:', usuario.password);
         const passwordValid = await bcrypt_1.default.compare(password, usuario.password);
+        console.log('🔓 Resultado comparación:', passwordValid ? '✅ VÁLIDA' : '❌ INVÁLIDA');
         if (!passwordValid) {
+            console.log('❌ Password incorrecta');
             return res.status(401).json({
                 msg: 'Credenciales inválidas'
             });
         }
+        console.log('✅ Login exitoso, generando tokens...');
         // Generar tokens
         const { accessToken, refreshToken } = (0, tokenService_1.generateTokens)(usuario.id_usuario, usuario.email, usuario.perfil?.nombre);
         // Configurar cookie
@@ -54,7 +80,7 @@ const loginUser = async (req, res) => {
             maxAge: 7 * 24 * 60 * 60 * 1000
         });
         // Respuesta mínima
-        return res.json({
+        const response = {
             token: accessToken,
             message: 'Login exitoso',
             user: {
@@ -67,10 +93,15 @@ const loginUser = async (req, res) => {
                     nombre: usuario.perfil?.nombre
                 }
             }
-        });
+        };
+        console.log('📤 Enviando respuesta exitosa');
+        console.log('═══════════════════════════════════════════════════════');
+        return res.json(response);
     }
     catch (error) {
-        console.error('Error en login:', error);
+        console.error('💥 ERROR CRÍTICO EN LOGIN:', error);
+        console.error('Stack trace:', error);
+        console.log('═══════════════════════════════════════════════════════');
         res.status(500).json({
             msg: 'Error interno del servidor'
         });
